@@ -21,7 +21,7 @@ h1{font-size:17px;margin:0;font-weight:700;letter-spacing:.01em}
 .pick button[aria-pressed="true"]{background:var(--lac);border-color:var(--lac);color:var(--on-lac)}
 button:focus-visible{outline:3px solid var(--bronze);outline-offset:2px}
 #stage{flex:1;min-height:200px;border:1.5px solid var(--line);border-radius:6px;background:var(--stage);position:relative;overflow:hidden}
-canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block}
+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block;touch-action:none}
 #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:16px;font-weight:600;color:var(--lac)}
 #hud{display:flex;flex-wrap:wrap;gap:4px 18px;font-weight:600}
 #hud b{font-weight:400;opacity:.75;margin-right:4px}
@@ -57,6 +57,7 @@ small{opacity:.7}
   <li><kbd>W</kbd><kbd>S</kbd>/<kbd>↑</kbd><kbd>↓</kbd> Lên / xuống</li>
   <li><kbd>Space</kbd> Nhảy</li><li><kbd>J</kbd> Tấn công</li><li><kbd>K</kbd> Kỹ năng</li>
   <li><kbd>L</kbd> Bị trúng đòn (thử)</li><li><kbd>Tab</kbd> hoặc <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Đổi nhân vật (Nam, Nữ, Hổ)</li>
+  <li><kbd>Chạm</kbd> đi tới điểm chạm, <kbd>Chạm đối thủ</kbd> đánh, <kbd>Vuốt</kbd> kỹ năng theo hướng vuốt</li>
 </ul>
 <div id="touch" aria-label="Điều khiển cảm ứng">
   <div class="g"><span></span><button data-k="w">▲</button><span></span><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button></div>
@@ -179,7 +180,7 @@ const p={hp:5,x:420,y:420,z:0,vz:0,face:0,state:'idle',lock:0,lockState:null,t:0
 let last=performance.now(), ready=false;
 
 function setChar(c){
-  if(c!==p.char){p.char=c;SCALE=SCALES[c];if(c!=='tiger')lastHero=c;setOpp();}
+  if(c!==p.char){p.char=c;p.goal=null;SCALE=SCALES[c];if(c!=='tiger')lastHero=c;setOpp();}
   document.querySelectorAll('.pick button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));
 }
 document.querySelectorAll('.pick button').forEach(b=>b.addEventListener('click',()=>{setChar(b.dataset.c);b.blur();}));
@@ -189,7 +190,7 @@ addEventListener('keydown',e=>{
   if(k==='Tab'){e.preventDefault();if(!e.repeat)setChar(ORDER[(ORDER.indexOf(p.char)+1)%3]);return;}
   if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault();
   if(!e.repeat){
-    if(k==='1')setChar('nam');else if(k==='2')setChar('nu');else if(k==='3')setChar('tiger');else if(k==='j')act('attack');else if(k==='k')act('skill');else if(k==='l')act('hit');
+    if(k==='1')setChar('nam');else if(k==='2')setChar('nu');else if(k==='3')setChar('tiger');else if(k==='j'){p.goal=null;act('attack');}else if(k==='k'){p.goal=null;act('skill');}else if(k==='l')act('hit');
     else if(k===' ')jump();
   }
   keys.add(k);
@@ -225,6 +226,8 @@ function update(dt){
   if(!locked){
     if(down('a','ArrowLeft'))dx-=1; if(down('d','ArrowRight'))dx+=1;
     if(down('w','ArrowUp'))dy-=1;   if(down('s','ArrowDown'))dy+=1;
+    if(dx||dy)p.goal=null;                         // phím điều khiển ghi đè lệnh chạm
+    if(p.goal&&!dx&&!dy)[dx,dy]=goalMove(dt);
     if(dx&&dy){dx*=.7071;dy*=.7071;}
     if(dx<0)p.face=1;else if(dx>0)p.face=3;else if(dy<0)p.face=2;else if(dy>0)p.face=0;
   }
@@ -309,10 +312,11 @@ function drawCoin(c,cam){
   ctx.globalAlpha=1;
 }
 function render(){
-  const cam=Math.max(0,Math.min(WORLD-W,p.x-W/2));
+  const cam=Math.max(0,Math.min(WORLD-W,p.x-W/2));curCam=cam;
   ctx.imageSmoothingEnabled=false;
   drawBG(cam);
   if(!ready)return;
+  drawTaps(cam);
   const items=[{y:p.y,d:()=>drawPlayer(cam)}];
   if(T.alpha>0)items.push({y:T.y,d:()=>drawTiger(cam)});
   for(const c of coins)items.push({y:c.y,d:()=>drawCoin(c,cam)});
@@ -333,10 +337,61 @@ function loop(now){
   render();requestAnimationFrame(loop);
 }
 
+// ===== Điều khiển chạm/chuột: chạm đất = đi tới, chạm đối thủ = đánh, vuốt = kỹ năng =====
+let curCam=0;const ripples=[];
+function goalMove(dt){
+  const g=p.goal,sx=SPEED*dt,sy=SPEED*.62*dt;
+  if(g.type==='opp'){
+    if(T.state==='dead'||T.alpha<.5){p.goal=null;return[0,0];}
+    const ex=T.x-p.x,ey=T.y-p.y;
+    if(Math.abs(ex)<130&&Math.abs(ey)<25){p.goal=null;p.face=ex<0?1:3;act('attack');return[0,0];}
+    return [clamp((T.x+(ex>0?-100:100)-p.x)/sx,-1,1),clamp((T.y-p.y)/sy,-1,1)];
+  }
+  const vx=g.x-p.x,vy=g.y-p.y;
+  if(Math.abs(vx)<2&&Math.abs(vy)<2){p.goal=null;return[0,0];}
+  return [clamp(vx/sx,-1,1),clamp(vy/sy,-1,1)];
+}
+function pointOnOpp(wx,ly){
+  if(T.state==='dead'||T.alpha<.5)return false;
+  const c=oppCell(),S=SCALES[T.key],m=16;
+  return wx>=T.x+(c.l-c.sw/2)*S-m&&wx<=T.x+(c.r+1-c.sw/2)*S+m&&ly>=T.y-(c.feet-c.t)*S-m&&ly<=T.y+m;
+}
+function tapAt(lx,ly){
+  if(!ready)return;
+  const wx=curCam+lx;
+  if(pointOnOpp(wx,ly)){p.goal={type:'opp'};ripples.push({x:T.x,y:T.y,t0:performance.now(),hit:true});}
+  else{const g={type:'pos',x:clamp(wx,40,WORLD-40),y:clamp(ly,GROUND_TOP,GROUND_BOT)};p.goal=g;ripples.push({x:g.x,y:g.y,t0:performance.now()});}
+}
+function swipeSkill(dx,dy){
+  if(!ready)return;
+  p.goal=null;
+  if(p.lock>0)return;
+  p.face=Math.abs(dx)>=Math.abs(dy)?(dx<0?1:3):(dy<0?2:0);   // hướng vuốt = hướng nhìn
+  act('skill');
+}
+function drawTaps(cam){
+  const now=performance.now();
+  for(let i=ripples.length-1;i>=0;i--){const r=ripples[i],a=(now-r.t0)/450;if(a>=1){ripples.splice(i,1);continue;}
+    ctx.strokeStyle=(r.hit?'rgba(154,47,32,':'rgba(168,122,34,')+(1-a)+')';ctx.lineWidth=4;
+    ctx.beginPath();ctx.ellipse(r.x-cam,r.y,10+a*34,(10+a*34)*.3,0,0,7);ctx.stroke();}
+  if(p.goal&&p.goal.type==='pos'){ctx.strokeStyle='rgba(168,122,34,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(p.goal.x-cam,p.goal.y,12,4,0,0,7);ctx.stroke();}
+}
+let ptr=null;
+function toLogical(e){const r=cv.getBoundingClientRect(),s=Math.min(r.width/W,r.height/H);
+  return {lx:(e.clientX-r.left-(r.width-W*s)/2)/s,ly:(e.clientY-r.top-(r.height-H*s)/2)/s};}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId);}catch(_){}ptr={id:e.pointerId,t:performance.now(),...toLogical(e)};});
+cv.addEventListener('pointerup',e=>{
+  if(!ptr||e.pointerId!==ptr.id)return;
+  const q=toLogical(e),dx=q.lx-ptr.lx,dy=q.ly-ptr.ly,d=Math.hypot(dx,dy),s=ptr;ptr=null;
+  if(d>=45&&performance.now()-s.t<800)swipeSkill(dx,dy);      // vuốt nhanh = kỹ năng
+  else if(d<18)tapAt(s.lx,s.ly);                              // chạm = đi tới / đánh
+});
+cv.addEventListener('pointercancel',()=>{ptr=null;});
+
 Promise.all([...Object.keys(SHEET_SRC).map(loadSheet),loadCoin()]).then(()=>{
   ready=true;
   const s=sheets.nam;
-  $('info').textContent='Sprite sheet '+s.w+'×'+s.h+' px, lưới '+COLS+'×'+ROWS+', mỗi ô khoảng '+(s.w/COLS).toFixed(1)+'×'+(s.h/ROWS).toFixed(1)+' px. Khi đi hoặc di chuyển, game luân phiên hai frame thật (hàng Đứng và hàng Đi); không tạo thêm tư thế. Hổ bị hạ sau 4 đòn thường hoặc 2 kỹ năng và rơi xu vàng. Bị đánh trúng, đối thủ sẽ tiến lại phản công. Chọn Hổ để điều khiển hổ; lúc đó Nam hoặc Nữ trở thành đối thủ.';
+  $('info').textContent='Sprite sheet '+s.w+'×'+s.h+' px, lưới '+COLS+'×'+ROWS+', mỗi ô khoảng '+(s.w/COLS).toFixed(1)+'×'+(s.h/ROWS).toFixed(1)+' px. Khi đi hoặc di chuyển, game luân phiên hai frame thật (hàng Đứng và hàng Đi); không tạo thêm tư thế. Trên màn hình cảm ứng: chạm đất để đi tới, chạm đối thủ để đánh, vuốt để dùng kỹ năng. Hổ bị hạ sau 4 đòn thường hoặc 2 kỹ năng và rơi xu vàng. Bị đánh trúng, đối thủ sẽ tiến lại phản công. Chọn Hổ để điều khiển hổ; lúc đó Nam hoặc Nữ trở thành đối thủ.';
   window.__game={p,T,coins,sheets,frameRect,act,jump,setChar,keys,stats:()=>({hp:T.hp,state:T.state,got,coins:coins.length,php:p.hp,aggro:T.aggro,key:T.key,atk:T.atk})};
 }).catch(k=>{
   const e=$('err');e.style.display='flex';
