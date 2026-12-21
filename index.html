@@ -44,6 +44,30 @@ kbd{font:600 12px Inter,Arial,Tahoma,sans-serif;border:1px solid var(--line);bor
 @media (pointer:coarse){#keys li:not(.tl),#info{display:none}}
 @media (pointer:coarse),(max-width:700px){#touch{display:flex}}
 small{opacity:.7}
+h1{white-space:nowrap}
+#hud{font-size:12px;gap:2px 12px}
+#touch{align-items:flex-end;-webkit-user-select:none;user-select:none}
+#stick{position:relative;flex:none;width:132px;height:132px;border-radius:50%;background:color-mix(in srgb,var(--panel) 75%,transparent);border:2px solid var(--bronze);touch-action:none}
+#stick::before{content:"";position:absolute;inset:36px;border-radius:50%;border:2px dashed var(--line)}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:var(--bronze);border:3px solid var(--panel);box-shadow:0 2px 6px rgba(0,0,0,.3);pointer-events:none;transition:transform .05s}
+#acts{position:relative;flex:none;width:190px;height:150px}
+#touch .act{position:absolute;padding:0;border-radius:50%;border:2px solid var(--bronze);background:var(--panel);color:var(--ink);font:700 13px Inter,Arial,Tahoma,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
+#touch .act:active{filter:brightness(.85);transform:scale(.94)}
+#touch .act.big{right:0;bottom:0;width:80px;height:80px;font-size:15px;background:var(--lac);color:var(--on-lac)}
+#touch .act.sk{right:24px;bottom:90px;width:58px;height:58px}
+#touch .act.jp{right:96px;bottom:12px;width:62px;height:62px}
+@media (pointer:coarse){.dbg{display:none}}
+@media (max-width:700px){header{flex-wrap:nowrap}.pick span{display:none}.pick button{padding:6px 14px}h1{font-size:15px}}
+@media (pointer:coarse) and (orientation:landscape){
+  h1,.pick span,#keys{display:none}
+  header{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px))}
+  .pick button{padding:4px 12px;min-height:30px;font-size:13px}
+  #hud{position:fixed;z-index:5;top:calc(8px + env(safe-area-inset-top,0px));left:calc(14px + env(safe-area-inset-left,0px));max-width:60%;font-size:11px;gap:0 10px;padding:3px 8px;border-radius:6px;background:color-mix(in srgb,var(--panel) 80%,transparent)}
+  #touch{position:fixed;inset:0;display:flex;justify-content:space-between;pointer-events:none;
+    padding:0 calc(14px + env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px))}
+  #touch>*{pointer-events:auto;opacity:.6}
+  #stick{width:120px;height:120px}
+}
 </style>
 </head>
 <body>
@@ -57,7 +81,7 @@ small{opacity:.7}
   <div><b>Nhân vật</b><span id="hName"></span></div>
   <div><b>Trạng thái</b><span id="hState"></span></div>
   <div><b>Hướng nhìn</b><span id="hFace"></span></div>
-  <div><b>Ô sprite</b><span id="hCell"></span></div>
+  <div class="dbg"><b>Ô sprite</b><span id="hCell"></span></div>
   <div><b>Đối thủ</b><span id="hTiger"></span></div>
   <div><b>Máu bạn</b><span id="hHp"></span></div>
   <div><b>Xu vàng</b><span id="hCoin">0</span></div>
@@ -67,11 +91,15 @@ small{opacity:.7}
   <li><kbd>W</kbd><kbd>S</kbd>/<kbd>↑</kbd><kbd>↓</kbd> Lên / xuống</li>
   <li><kbd>Space</kbd> Nhảy</li><li><kbd>J</kbd> Tấn công</li><li><kbd>K</kbd> Kỹ năng</li>
   <li><kbd>L</kbd> Bị trúng đòn (thử)</li><li><kbd>Tab</kbd> hoặc <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Đổi nhân vật (Nam, Nữ, Hổ)</li>
-  <li class="tl"><kbd>Chạm</kbd> đi tới điểm chạm, <kbd>Chạm đối thủ</kbd> đánh, <kbd>Vuốt</kbd> kỹ năng theo hướng vuốt</li>
+  <li class="tl"><kbd>Chạm</kbd> đi tới <kbd>Chạm đối thủ</kbd> đánh <kbd>Vuốt</kbd> kỹ năng</li>
 </ul>
 <div id="touch" aria-label="Điều khiển cảm ứng">
-  <div class="g"><span></span><button data-k="w">▲</button><span></span><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button></div>
-  <div class="a"><button data-k=" ">Nhảy</button><button data-k="j">J</button><button data-k="k">K</button><button data-k="l">L</button></div>
+  <div id="stick" aria-label="Cần di chuyển"><div id="knob"></div></div>
+  <div id="acts">
+    <button class="act jp" data-k=" ">Nhảy</button>
+    <button class="act sk" data-k="k">Kỹ năng</button>
+    <button class="act big" data-k="j">Đánh</button>
+  </div>
 </div>
 <small id="info"></small>
 
@@ -89,7 +117,7 @@ const ROW = { idle:0, walk:1, attack:2, skill:3, hit:4 };
 const STATE_LABEL = { idle:"Đứng", walk:"Đi", jump:"Nhảy", attack:"Tấn công", skill:"Kỹ năng", hit:"Bị trúng đòn" };
 const CHARS = { nam:{name:"Nam"}, nu:{name:"Nữ"}, tiger:{name:"Hổ"} };
 const ORDER=["nam","nu","tiger"];
-const W=960, H=540, WORLD=2600;
+let W=960;const H=540, WORLD=2600;     // W tự đổi theo tỉ lệ khung chơi để không còn dải đen
 const SCALES={nam:.68,nu:.68,tiger:.66};let SCALE=.68,lastHero="nam"; // tỉ lệ theo nhân vật đang điều khiển      // kích thước canvas, bản đồ, tỉ lệ sprite (đồng đều, không méo)
 const GROUND_TOP=330, GROUND_BOT=500;            // dải mặt đất (toạ độ chân)
 const SPEED=250, GRAV=2200, JUMP_V=760;
@@ -213,7 +241,7 @@ function jump(){ if(p.z===0&&p.lock<=0)p.vz=JUMP_V; }
 // nút cảm ứng
 document.querySelectorAll('#touch [data-k]').forEach(b=>{
   const k=b.dataset.k;
-  b.addEventListener('pointerdown',e=>{e.preventDefault();keys.add(k);if(k==='j')act('attack');if(k==='l')act('hit');if(k==='k')act('skill');if(k===' ')jump();});
+  b.addEventListener('pointerdown',e=>{e.preventDefault();p.goal=null;keys.add(k);if(k==='j')act('attack');if(k==='l')act('hit');if(k==='k')act('skill');if(k===' ')jump();});
   ['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys.delete(k)));
 });
 
@@ -231,6 +259,7 @@ function update(dt){
   if(p.lock>0){p.lock-=dt;
     if(!p.hitDone&&(p.lockState==='attack'||p.lockState==='skill')&&p.lock<=p.lockMax*.55){p.hitDone=true;tryHit(p.lockState==='skill'?2:1);}
     if(p.lock<=0){p.lock=0;p.lockState=null;}}
+  if(p.lock<=0&&keys.has('j'))act('attack');   // giữ nút Đánh để đánh liên tục
   const locked=p.lock>0;
   let dx=0,dy=0;
   if(!locked){
@@ -401,6 +430,22 @@ cv.addEventListener('pointercancel',()=>{ptr=null;});
 ['contextmenu','selectstart','dragstart','gesturestart','gesturechange'].forEach(n=>document.addEventListener(n,e=>e.preventDefault()));
 document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
 document.addEventListener('visibilitychange',()=>{keys.clear();ptr=null;});
+
+// Khung chơi tự co giãn: giữ chiều cao 540, đổi chiều rộng logic theo tỉ lệ khung
+const stageEl=$('stage');
+function fit(){const r=stageEl.getBoundingClientRect();if(!r.width||!r.height)return;
+  const nw=Math.round(clamp(H*r.width/r.height,520,1600)/4)*4;if(nw!==W){W=nw;cv.width=W;}}
+new ResizeObserver(fit).observe(stageEl);addEventListener('orientationchange',()=>setTimeout(fit,200));fit();
+
+// Cần điều khiển tương tự: kéo để đi 8 hướng (vùng chết 35%)
+const stick=$('stick'),knob=$('knob');let sid=null;
+function stickSet(vx,vy){const on=(k,v)=>v?keys.add(k):keys.delete(k);on('a',vx<-.35);on('d',vx>.35);on('w',vy<-.35);on('s',vy>.35);}
+function stickMove(e){const r=stick.getBoundingClientRect(),R=r.width/2;
+  let vx=(e.clientX-r.left-R)/R,vy=(e.clientY-r.top-R)/R;const m=Math.hypot(vx,vy);if(m>1){vx/=m;vy/=m;}
+  knob.style.transform='translate('+vx*R*.55+'px,'+vy*R*.55+'px)';stickSet(vx,vy);}
+stick.addEventListener('pointerdown',e=>{e.preventDefault();try{stick.setPointerCapture(e.pointerId);}catch(_){}sid=e.pointerId;stickMove(e);});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===sid)stickMove(e);});
+['pointerup','pointercancel'].forEach(n=>stick.addEventListener(n,e=>{if(e.pointerId===sid){sid=null;knob.style.transform='';stickSet(0,0);}}));
 
 Promise.all([...Object.keys(SHEET_SRC).map(loadSheet),loadCoin()]).then(()=>{
   ready=true;
